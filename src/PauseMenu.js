@@ -20,7 +20,6 @@ class PauseMenu{
                     description: "Salvar o progresso do jogo",
                     handler: () => {
                         this.progress.save();
-                        console.log("Progresso salvo!");
                         this.close();
                     }
                 },
@@ -29,7 +28,6 @@ class PauseMenu{
                     description: "Abrir o mapa do jogo",
                     handler: () => {
                         this.openMap();
-                        console.log("Abrindo mapa..");
                         this.close();
                     }
                 },
@@ -99,12 +97,8 @@ class PauseMenu{
         this.element.querySelectorAll(".PauseMenu_slider").forEach(slider => {
             slider.addEventListener("input", () => {
                 const val = Number(slider.value) / 100;
-                if (slider.dataset.target === "bgm") {
-                    am.bgmVolume = val;
-                    if (am.currentBgm) am.currentBgm.volume = val;
-                } else {
-                    am.sfxVolume = val;
-                }
+                if (slider.dataset.target === "bgm") am.setBgmVolume(val);
+                else am.setSfxVolume(val);
             });
         });
     }
@@ -112,16 +106,16 @@ class PauseMenu{
     openMap() {
         const container = document.querySelector(".game-container");
         const map = new window.ShowMap({
-            onComplete: () => {
-                console.log("Mapa fechado!");
-            }
+            onComplete: () => {}
         });
         map.init(container);
     }
 
 
     close(){
-        this.esc.unbind();
+        if (this.closed) return;
+        this.closed = true;
+        if (this.esc) this.esc.unbind();
         this.keyboardMenu.end();
         this.element.remove();
         this.onComplete();
@@ -137,7 +131,11 @@ class PauseMenu{
 
         container.appendChild(this.element);
 
-        window.utils.wait(200);
+        // Espera um pouco antes de escutar o Esc: o mesmo Esc que abriu o menu
+        // (segurado ou repetido) não deve fechá-lo na hora. Antes faltava o
+        // await e a espera não acontecia.
+        await window.utils.wait(200);
+        if (this.closed) return; // fechado por uma opção durante a espera
         this.esc = new window.KeyPressListener("Escape", () => {
             this.close()
         })

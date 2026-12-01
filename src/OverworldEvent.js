@@ -532,6 +532,9 @@ class OverworldEvent {
           } else {
             run.totalWrong++;
             run.streak = 0;
+            // Zera junto com o streak: senão, depois da 1ª recompensa, uma nova
+            // sequência de 5 não premiava (milestone 1 já "usado").
+            run.rewardsTriggered = 0;
             if (run.freeAnswers > 0) {
               run.freeAnswers--;
               if (window.arcadeHUD) window.arcadeHUD.showRewardToast("📘 Revisão absorveu o erro — tentativa preservada");
@@ -744,7 +747,6 @@ class OverworldEvent {
   arcadeAltar(resolve) { resolve(); }
 
   pause(resolve){
-    console.log("JOGO PAUSADO!");
     this.map.isPaused = true;
     if (window.audioManager) window.audioManager.playSfx("click");
     const menu = new window.PauseMenu({

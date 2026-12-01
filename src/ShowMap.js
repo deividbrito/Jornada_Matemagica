@@ -30,7 +30,6 @@ class ShowMap {
         // Puxa da nossa variável global. Se não existir (ex: acabou de abrir o jogo), usa o fallback.
         const currentMapId = window.currentMapName || window.progress?.mapId || "Corredor";
         
-        console.log("A abrir o mapa. O jogador está no cenário:", currentMapId);
 
         // Remove sufixo _M para encontrar coordenadas corretas no mapa visual
         const baseMapId = currentMapId.replace(/_M$/, "");

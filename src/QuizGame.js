@@ -29,13 +29,14 @@ class QuizGame {
     // true quando a questão não pôde ser carregada e caímos no botão "OK".
     // Sinaliza pra done()/onComplete NÃO pontuar essa "resposta".
     this.loadFailed = false;
+    // true quando a resposta foi dada mas o backend não conseguiu verificá-la
+    // (rede caiu, erro do servidor). Também não pontua — ver done().
+    this.submitFailed = false;
+    this.correctAlternativeId = null;
+    this.finished = false; // done() já rodou (evita onComplete duplicado)
     this.scratchpad = null; // lousa de rascunho (Scratchpad), criada sob demanda
   }
 
-  // Quantas vezes tentamos buscar uma questão antes de desistir e mostrar o
-  // fallback amigável. Cada tentativa pede uma NOVA questão aleatória ao
-  // backend — então se uma questão específica veio quebrada (sem alternativas)
-  // ou a requisição falhou de forma transitória, re-rolar costuma resolver.
   static get AREA_LABELS() {
     return {
       "matematica": "Matemática",
@@ -65,6 +66,10 @@ class QuizGame {
     return t;
   }
 
+  // Quantas vezes tentamos buscar uma questão antes de desistir e mostrar o
+  // fallback amigável. Cada tentativa pede uma NOVA questão aleatória ao
+  // backend — então se uma questão específica veio quebrada (sem alternativas)
+  // ou a requisição falhou de forma transitória, re-rolar costuma resolver.
   static get MAX_FETCH_ATTEMPTS() { return 3; }
   static get FETCH_RETRY_DELAY_MS() { return 400; }
 
@@ -131,11 +136,6 @@ class QuizGame {
             // Questão malformada (sem enunciado ou sem alternativas). Trata como
             // falha pra cair no re-roll por uma nova questão.
             throw Object.assign(new Error("Questão recebida está incompleta."), { malformed: true });
-          }
-
-          if (this.useFiftyFifty) {
-            const hiddenCount = data.options.filter(o => o.hidden).length;
-            console.log("[50/50] Hidden count from server:", hiddenCount);
           }
 
           this.quizId = data.id;
@@ -267,9 +267,13 @@ class QuizGame {
     // --- Texto da pergunta ---
     const p = document.createElement("p");
     p.classList.add("QuizTutorial_p");
-    p.innerHTML = this.campanha === "medio" && !this.loadFailed
-      ? QuizGame.formatEnemText(this.text)
-      : this.text;
+    // Só o texto do ENEM passa por HTML (já escapado em formatEnemText); o
+    // resto vai como texto puro.
+    if (this.campanha === "medio" && !this.loadFailed) {
+      p.innerHTML = QuizGame.formatEnemText(this.text);
+    } else {
+      p.textContent = this.text;
+    }
     this.element.appendChild(p);
 
     // --- NOVO: imagens do enunciado (acima das alternativas) ---
@@ -394,8 +398,16 @@ class QuizGame {
           this.correctAlternativeId = String(result.id_alternativa_correta);
         }
       } catch (err) {
+        // Não dá pra saber se a resposta estava certa: não conta como erro
+        // (no arcade custaria uma tentativa por causa da rede).
         console.error("Erro ao submeter resposta:", err);
+        this.submitFailed = true;
       }
+    }
+
+    if (this.submitFailed) {
+      this._showSubmitFailure(selectedAlternativaId);
+      return;
     }
 
     if (window.audioManager) {
@@ -479,6 +491,34 @@ class QuizGame {
     if (wrongConfirmed) this._loadAiExplanation(selectedAlternativaId);
   }
 
+  // /responder falhou: mostra um aviso neutro (sem som/animação de erro) e
+  // libera o "continuar". done() marca a questão como unscored.
+  _showSubmitFailure(selectedAlternativaId) {
+    this.lastResult = null;
+
+    this.element.querySelectorAll(".QuizTutorial_button2").forEach(btn => {
+      btn.disabled = true;
+      if (btn.dataset.id !== String(selectedAlternativaId)) {
+        btn.classList.add("QuizTutorial_button2--dimmed");
+      }
+    });
+
+    const imgContainer = this.element.querySelector(".QuizTutorial_images");
+    if (imgContainer) imgContainer.remove();
+
+    // Encerra a digitação do enunciado (se ainda rodando) antes de trocar o texto.
+    if (this.revealingText && !this.revealingText.isDone) this.revealingText.warpToDone();
+    this.revealingText = null;
+
+    const pEl = this.element.querySelector(".QuizTutorial_p");
+    pEl.textContent =
+      "⚠ Não foi possível verificar sua resposta (problema de conexão). " +
+      "Esta questão não vai contar — nem como acerto, nem como erro.";
+
+    this.canProceed = false;
+    this._renderContinueIndicator(1000);
+  }
+
   // --- Explicação do erro gerada por IA ------------------------------------
   // Pedida DEPOIS de mostrar o erro: o LLM pode levar alguns segundos e o
   // feedback imediato (acima) não deve esperar. Mostra "preparando…" logo
@@ -524,7 +564,13 @@ class QuizGame {
   // --- Indicador de "continuar" -------------------------------------------
   // Cria um pequeno bloco no rodapé do quiz com:
   //   - barra de progresso (preenche em `delayMs`)
-  //   - texto "Aguarde…" → "Pressione Enter ▶" quando libera
+  //   - texto "Aguarde…" → "Pressione Enter ▶" (ou "Toque para continuar ▶"
+  //     em tela de toque) quando libera
+  // O bloco também é clicável/tocável, além do Enter e do botão A.
+  static get IS_TOUCH() {
+    return "ontouchstart" in window || navigator.maxTouchPoints > 0;
+  }
+
   _renderContinueIndicator(delayMs) {
     if (!this.element) return;
 
@@ -541,6 +587,9 @@ class QuizGame {
       </div>
     `;
     this.element.appendChild(wrap);
+    wrap.addEventListener("click", () => {
+      if (this.canProceed) this.done();
+    });
 
     const fill = wrap.querySelector(".QuizTutorial_continueBarFill");
     // Anima a largura por CSS transition. Setamos transition + width num
@@ -551,7 +600,8 @@ class QuizGame {
     setTimeout(() => {
       this.canProceed = true;
       wrap.classList.add("QuizTutorial_continueReady");
-      wrap.querySelector(".QuizTutorial_continueLabel").textContent = "Pressione Enter ▶";
+      wrap.querySelector(".QuizTutorial_continueLabel").textContent =
+        QuizGame.IS_TOUCH ? "Toque para continuar ▶" : "Pressione Enter ▶";
     }, delayMs);
   }
 
@@ -584,10 +634,12 @@ class QuizGame {
   }
 
   done() {
+    if (this.finished) return; // Enter + clique no mesmo instante
     if (this.revealingText && !this.revealingText.isDone) {
       this.revealingText.warpToDone();
       return;
     }
+    this.finished = true;
     if (this.element) this.element.remove();
     if (this.actionListener) this.actionListener.unbind();
     if (this.scratchpad) {
@@ -601,9 +653,10 @@ class QuizGame {
         idAssunto: this.idAssunto,
         dificuldade: this.questionDifficulty || this.dificuldade || "1",
         timeTaken: this.timeTaken,
-        // Questão não carregou (jogador só clicou "OK"): não deve pontuar,
-        // ajustar dificuldade, mexer no streak/vidas nem contar acerto.
-        unscored: this.loadFailed,
+        // Questão não carregou (jogador só clicou "OK") ou a resposta não pôde
+        // ser verificada: não deve pontuar, ajustar dificuldade, mexer no
+        // streak/vidas nem contar acerto.
+        unscored: this.loadFailed || this.submitFailed,
       });
     }
   }

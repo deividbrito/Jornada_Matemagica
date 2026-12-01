@@ -245,6 +245,11 @@
   animation: blink 1s step-end infinite;
 }
 
+/* Liberado: o bloco também avança com clique/toque (QuizGame). */
+.QuizTutorial_continueReady {
+  cursor: pointer;
+}
+
 /* Mini barra de progresso do delay de leitura */
 .QuizTutorial_continueBar {
   flex: 1;

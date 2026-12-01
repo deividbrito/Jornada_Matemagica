@@ -92,8 +92,8 @@ class Sprite {
       x,y,
       32,32
     )
-
-    this.updateAnimationProgress();
+    // O avanço da animação é feito em Overworld.tick() (passo fixo), não
+    // aqui — senão a animação acelerava em monitores de mais de 60 Hz.
   }
 
 }

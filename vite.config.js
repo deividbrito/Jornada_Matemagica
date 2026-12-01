@@ -13,7 +13,10 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // Sem sourcemap em produção: o `serve` publicaria os .map e qualquer um
+    // veria o código-fonte original. Em `npm run dev` o Vite gera os mapas
+    // normalmente.
+    sourcemap: false,
     target: 'es2020',
   },
 });

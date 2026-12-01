@@ -1,7 +1,10 @@
+const VOLUME_STORAGE_KEY = "jm_volume_v1";
+
 class AudioManager {
   constructor() {
     this.sfxVolume = 0.25;
     this.bgmVolume = 0.15;
+    this._loadVolumes(); // preferência salva no menu de pausa, se houver
     this.currentBgm = null;
 
     // Dicionário de efeitos sonoros pré-carregados. Reusamos os 3 sons
@@ -16,6 +19,40 @@ class AudioManager {
     // o jogador está em outro app/aba. Retoma quando volta. Só afeta o BGM,
     // SFX (curtos) não sofrem com isso.
     document.addEventListener("visibilitychange", () => this._onVisibilityChange());
+  }
+
+  // --- Volume (0..1), persistido no navegador --------------------------------
+  // Sem isso o volume voltava ao padrão a cada recarga — e o fim de uma fase
+  // recarrega a página.
+  setBgmVolume(val) {
+    this.bgmVolume = AudioManager._clampVolume(val, this.bgmVolume);
+    if (this.currentBgm) this.currentBgm.volume = this.bgmVolume;
+    this._saveVolumes();
+  }
+
+  setSfxVolume(val) {
+    this.sfxVolume = AudioManager._clampVolume(val, this.sfxVolume);
+    this._saveVolumes();
+  }
+
+  static _clampVolume(val, fallback) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
+  }
+
+  _loadVolumes() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(VOLUME_STORAGE_KEY) || "null");
+      if (!saved) return;
+      this.bgmVolume = AudioManager._clampVolume(saved.bgm, this.bgmVolume);
+      this.sfxVolume = AudioManager._clampVolume(saved.sfx, this.sfxVolume);
+    } catch (_) { /* storage indisponível ou valor corrompido: usa o padrão */ }
+  }
+
+  _saveVolumes() {
+    try {
+      localStorage.setItem(VOLUME_STORAGE_KEY, JSON.stringify({ bgm: this.bgmVolume, sfx: this.sfxVolume }));
+    } catch (_) { /* storage indisponível: vale só nesta sessão */ }
   }
 
   playSfx(soundName) {

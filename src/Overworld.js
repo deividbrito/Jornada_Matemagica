@@ -6,36 +6,71 @@ class Overworld {
     this.map = null;
   }
 
-  startGameLoop() {
-    const step = () => {
-      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  // Lógica em passo fixo (60 atualizações/s), desenho a cada quadro da tela.
+  // Antes, cada quadro do requestAnimationFrame andava 1px e avançava as
+  // animações — num monitor de 144 Hz o jogo rodava ~2,4x mais rápido.
+  static get STEP_MS() { return 1000 / 60; }
 
-      const cameraPerson = this.map.gameObjects.hero;
+  // Uma atualização da lógica: movimento dos personagens e animações.
+  tick() {
+    Object.values(this.map.gameObjects).forEach(object => {
+      object.update({
+        arrow: this.directionInput.direction,
+        map: this.map,
+      });
+    });
+    Object.values(this.map.gameObjects).forEach(object => {
+      object.sprite.updateAnimationProgress();
+    });
+  }
 
-      Object.values(this.map.gameObjects).forEach(object => {
-        object.update({
-          arrow: this.directionInput.direction,
-          map: this.map,
-        });
+  draw() {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const cameraPerson = this.map.gameObjects.hero;
+
+    this.map.drawLowerImage(this.ctx, cameraPerson);
+
+    Object.values(this.map.gameObjects)
+      .sort((a, b) => a.y - b.y)
+      .forEach(object => {
+        object.sprite.draw(this.ctx, cameraPerson);
       });
 
-      this.map.drawLowerImage(this.ctx, cameraPerson);
+    this.map.drawUpperImage(this.ctx, cameraPerson);
+  }
 
-      Object.values(this.map.gameObjects)
-        .sort((a, b) => a.y - b.y)
-        .forEach(object => {
-          object.sprite.draw(this.ctx, cameraPerson);
-        });
+  startGameLoop() {
+    // Só o laço mais recente roda: chamar startGameLoop de novo (ao sair da
+    // pausa, no "Jogar novamente" do arcade) encerra o anterior em vez de
+    // deixar dois laços rodando — o que dobraria a velocidade do jogo.
+    const loopId = (this._loopId = (this._loopId || 0) + 1);
+    const STEP_MS = Overworld.STEP_MS;
+    let previous = null;
+    let acc = 0;
 
-      this.map.drawUpperImage(this.ctx, cameraPerson);
-      
-      if (!this.map.isPaused) {
-        requestAnimationFrame(() => {
-          step();
-        });
+    const frame = (timestamp) => {
+      if (loopId !== this._loopId) return;
+
+      if (previous !== null) {
+        // Teto de 250ms: ao voltar de outra aba (rAF fica parado), não tenta
+        // "recuperar" segundos de lógica de uma vez.
+        acc += Math.min(timestamp - previous, 250);
       }
+      previous = timestamp;
+
+      while (acc >= STEP_MS && !this.map.isPaused) {
+        this.tick();
+        acc -= STEP_MS;
+      }
+
+      this.draw();
+
+      if (!this.map.isPaused) requestAnimationFrame(frame);
     };
-    step();
+
+    // 1º quadro desenhado na hora (como antes), sem avançar a lógica.
+    this.draw();
+    requestAnimationFrame(frame);
   }
 
   bindActionInput() {
