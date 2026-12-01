@@ -223,3 +223,92 @@
   pointer-events: none;
   text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
 }
+
+/* ── Escolha múltipla (PopupWindow.askMultiple) ─────────────
+ * Opções em grade de 2 colunas; marcada = fundo de seleção, borda
+ * amarela e ✓. "Marcar/Desmarcar todas" é um link discreto abaixo. */
+.PopupWindow_toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.PopupWindow_toggle {
+  position: relative;
+  padding: 2px 6px 2px 14px;
+  text-align: left;
+  background: rgba(0, 0, 0, 0.25);
+  opacity: 0.7;
+}
+
+.PopupWindow_toggle::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -3.5px;
+  border: 1px solid var(--menu-font-color);
+}
+
+.PopupWindow_toggle.is-selected {
+  background: var(--menu-selected-background);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+.PopupWindow_toggle.is-selected::before {
+  content: "✓";
+  border-color: var(--color-accent);
+  font-size: 6px;
+  line-height: 5px;
+  text-align: center;
+}
+
+.PopupWindow_toggle:focus-visible,
+.PopupWindow_confirm:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.PopupWindow_toggleAll {
+  display: block;
+  margin: 4px auto 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-retro);
+  font-size: 9px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.PopupWindow_hint {
+  margin-top: 3px;
+  font-size: 9px;
+  text-align: center;
+  color: var(--color-warn);
+}
+
+/* Um pouco mais alto que o padrão (160px): o aviso de "nenhuma marcada"
+ * não pode empurrar o botão para uma área com rolagem. */
+.PopupWindow_box--multi {
+  max-height: 185px;
+}
+
+.PopupWindow_box--multi .PopupWindow_buttons {
+  margin-top: 6px;
+}
+
+.PopupWindow_confirm:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.PopupWindow_confirm:disabled:hover {
+  background: var(--menu-selected-background);
+  color: var(--menu-font-color);
+}

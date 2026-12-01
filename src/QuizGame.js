@@ -1,6 +1,13 @@
 class QuizGame {
-  constructor({ onComplete, idAssunto = null, dificuldade = null, campanha = null, useFiftyFifty = false }) {
+  constructor({ onComplete, idAssunto = null, dificuldade = null, campanha = null, area = null, useFiftyFifty = false }) {
     this.useFiftyFifty = useFiftyFifty;
+    // Área(s) do ENEM pedida(s) ao backend (só campanha "medio"): um código
+    // ("matematica", "linguagens", "ciencias-natureza", "ciencias-humanas"),
+    // uma lista deles ou null (todas).
+    this.area = area;
+    // Preenchidos pela resposta do backend, usados na etiqueta da questão.
+    this.areaInfo = null;
+    this.enemAno = null;
     this.text = "Carregando pergunta…";
     this.options = [];
     this.feedback = "";
@@ -22,12 +29,42 @@ class QuizGame {
     // true quando a questão não pôde ser carregada e caímos no botão "OK".
     // Sinaliza pra done()/onComplete NÃO pontuar essa "resposta".
     this.loadFailed = false;
+    this.scratchpad = null; // lousa de rascunho (Scratchpad), criada sob demanda
   }
 
   // Quantas vezes tentamos buscar uma questão antes de desistir e mostrar o
   // fallback amigável. Cada tentativa pede uma NOVA questão aleatória ao
   // backend — então se uma questão específica veio quebrada (sem alternativas)
   // ou a requisição falhou de forma transitória, re-rolar costuma resolver.
+  static get AREA_LABELS() {
+    return {
+      "matematica": "Matemática",
+      "linguagens": "Linguagens",
+      "ciencias-natureza": "Ciências da Natureza",
+      "ciencias-humanas": "Ciências Humanas",
+    };
+  }
+
+  // Texto de questão do ENEM (vem em Markdown da API enem.dev). Escapa todo
+  // HTML, reaproveita só negrito/itálico e um punhado de tags sem atributos
+  // (<br>, <sub>, <sup>, <i>, <b>, <em>, <strong>) e remove links/imagens
+  // em Markdown. As quebras de linha são mantidas via CSS (white-space: pre-line).
+  static formatEnemText(text) {
+    let t = String(text == null ? "" : text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    t = t
+      .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
+      .replace(/&lt;(\/?)(sub|sup|i|b|em|strong)&gt;/gi, "<$1$2>")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>")
+      .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>");
+    return t;
+  }
+
   static get MAX_FETCH_ATTEMPTS() { return 3; }
   static get FETCH_RETRY_DELAY_MS() { return 400; }
 
@@ -61,6 +98,11 @@ class QuizGame {
       params.append("dificuldade", this.dificuldade);
     }
     params.append("campanha", this.campanha);
+    if (this.area && this.campanha === "medio") {
+      // Várias áreas vão separadas por vírgula: area=matematica,linguagens
+      const areas = Array.isArray(this.area) ? this.area : [this.area];
+      if (areas.length) params.append("area", areas.join(","));
+    }
     if (this.useFiftyFifty) params.append("fiftyFifty", "true");
 
     const query = params.toString();
@@ -101,6 +143,8 @@ class QuizGame {
           this.options = data.options;
           this.questionDifficulty = data.dificuldade ?? this.dificuldade ?? "1";
           this.files = Array.isArray(data.files) ? data.files : [];
+          this.areaInfo = data.area || null;
+          this.enemAno = data.enem_ano || null;
           this.loadFailed = false;
           return; // sucesso
         } catch (err) {
@@ -156,6 +200,8 @@ class QuizGame {
     this.options = [{ id: "fallback", texto: "OK" }];
     this.questionDifficulty = this.dificuldade || "1";
     this.files = [];
+    this.areaInfo = null;
+    this.enemAno = null;
     this.loadFailed = true;
   }
 
@@ -183,10 +229,47 @@ class QuizGame {
       this.element.classList.add("QuizTutorial--medio");
     }
 
+    // --- Cabeçalho: etiqueta do ENEM (esq.) + botão de rascunho (dir.) ---
+    const head = document.createElement("div");
+    head.classList.add("QuizTutorial_head");
+
+    // Etiqueta da questão (ENEM): "Matemática · ENEM 2019".
+    // Usa <div>, não <span>: spans dentro do quiz são dos efeitos de texto.
+    if (this.campanha === "medio" && !this.loadFailed && (this.areaInfo || this.enemAno)) {
+      const parts = [];
+      if (this.areaInfo) parts.push(QuizGame.AREA_LABELS[this.areaInfo] || this.areaInfo);
+      if (this.enemAno) parts.push(`ENEM ${this.enemAno}`);
+      const tag = document.createElement("div");
+      tag.classList.add("QuizTutorial_tag");
+      tag.textContent = parts.join(" · ");
+      head.appendChild(tag);
+    }
+
+    // Lousa de rascunho: criada sob demanda e mantida até o fim da questão,
+    // então fechar e reabrir preserva as contas. Some em done().
+    if (!this.loadFailed) {
+      const scratchBtn = document.createElement("button");
+      scratchBtn.type = "button";
+      scratchBtn.classList.add("QuizTutorial_scratchBtn");
+      scratchBtn.textContent = "✏ Rascunho";
+      scratchBtn.title = "Abrir lousa de rascunho";
+      scratchBtn.addEventListener("click", () => {
+        // Tira o foco: senão um Enter depois de fechar a lousa reabriria ela.
+        scratchBtn.blur();
+        if (!this.scratchpad) this.scratchpad = new window.Scratchpad();
+        this.scratchpad.open();
+      });
+      head.appendChild(scratchBtn);
+    }
+
+    if (head.childElementCount > 0) this.element.appendChild(head);
+
     // --- Texto da pergunta ---
     const p = document.createElement("p");
     p.classList.add("QuizTutorial_p");
-    p.innerHTML = this.text;
+    p.innerHTML = this.campanha === "medio" && !this.loadFailed
+      ? QuizGame.formatEnemText(this.text)
+      : this.text;
     this.element.appendChild(p);
 
     // --- NOVO: imagens do enunciado (acima das alternativas) ---
@@ -283,6 +366,9 @@ class QuizGame {
     let isCorrect = false;
     let feedback = "Ocorreu um erro ao verificar sua resposta.";
     let xpInfo = null; // backend retorna { xpGained, rankBefore, rankAfter, rankedUp } se acertou autenticado
+    // true só se o backend confirmou o erro — evita pedir explicação de IA
+    // quando /responder falhou (aí não sabemos se a resposta estava errada).
+    let wrongConfirmed = false;
 
     if (selectedAlternativaId === "fallback") {
       isCorrect = true;
@@ -301,6 +387,7 @@ class QuizGame {
         isCorrect = result.foi_correta;
         feedback = result.feedback;
         xpInfo = result.xp || null;
+        wrongConfirmed = !isCorrect;
         // Backend devolve `id_alternativa_correta` apenas em erro (em acerto a
         // própria escolha é a certa). Usado pra destacar visualmente.
         if (!isCorrect && result.id_alternativa_correta) {
@@ -388,6 +475,50 @@ class QuizGame {
       });
       this.revealingText.init();
     }
+
+    if (wrongConfirmed) this._loadAiExplanation(selectedAlternativaId);
+  }
+
+  // --- Explicação do erro gerada por IA ------------------------------------
+  // Pedida DEPOIS de mostrar o erro: o LLM pode levar alguns segundos e o
+  // feedback imediato (acima) não deve esperar. Mostra "preparando…" logo
+  // abaixo do feedback e troca pelo texto quando chega. Se a IA estiver
+  // indisponível (503, timeout, rede), o bloco some sem alarde — o feedback
+  // padrão já está na tela.
+  async _loadAiExplanation(idAlternativa) {
+    const pEl = this.element && this.element.querySelector(".QuizTutorial_p");
+    if (!pEl) return;
+
+    // <div>s, não <span>: spans dentro do quiz são dos efeitos de texto.
+    const box = document.createElement("div");
+    box.className = "QuizTutorial_ai QuizTutorial_ai--loading";
+    box.setAttribute("aria-live", "polite");
+    box.innerHTML = `
+      <div class="QuizTutorial_aiTitle">🤖 Tutor</div>
+      <div class="QuizTutorial_aiText">Preparando uma explicação sobre o seu erro…</div>
+    `;
+    pEl.after(box);
+
+    try {
+      const data = await window.api.fetch("/api/historico/explicacao", {
+        method: "POST",
+        body: JSON.stringify({
+          id_quiz: this.quizId,
+          id_alternativa_escolhida: parseInt(idAlternativa),
+        }),
+        silent: true,       // sem toast de rede: a explicação é um extra
+        // O backend pode tentar o LLM mais de uma vez (até 30s cada); enquanto
+        // isso o jogador lê o feedback e a alternativa correta destacada.
+        timeoutMs: 60000,
+      });
+      if (!box.isConnected) return; // jogador já seguiu em frente
+      if (!data || !data.explicacao) throw new Error("Explicação vazia.");
+      box.querySelector(".QuizTutorial_aiText").textContent = data.explicacao;
+      box.classList.remove("QuizTutorial_ai--loading");
+    } catch (err) {
+      console.warn("Explicação por IA indisponível:", err && err.message);
+      box.remove();
+    }
   }
 
   // --- Indicador de "continuar" -------------------------------------------
@@ -459,6 +590,10 @@ class QuizGame {
     }
     if (this.element) this.element.remove();
     if (this.actionListener) this.actionListener.unbind();
+    if (this.scratchpad) {
+      this.scratchpad.destroy();
+      this.scratchpad = null;
+    }
 
     if (this.onComplete) {
       this.onComplete({

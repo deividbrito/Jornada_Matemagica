@@ -11,6 +11,7 @@
   --font-retro:   'VT323', monospace;          /* corpo, diálogos, menus */
   --font-pixel:   'Press Start 2P', monospace; /* HUDs, números, ranks */
   --font-display: 'Ribeye', serif;             /* logo / decorativo */
+  --font-sans:    'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; /* telas de questões */
 
   /* ── Paleta base ("lousa de escola") ────────────────── */
   --color-bg-dialog:        #1a3622; /* verde lousa escuro */

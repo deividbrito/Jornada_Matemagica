@@ -31,6 +31,7 @@ import './styles/XpBar.css';
 import './styles/FaseSelector.css';
 import './styles/FaseHUD.css';
 import './styles/FaseResult.css';
+import './styles/Scratchpad.css';
 
 // --- camada de infra (sem dependências entre si) ----------------------------
 import './Toast.js';
@@ -74,6 +75,7 @@ import './FaseRunner.js';
 // --- domínio do jogo --------------------------------------------------------
 import './LoginForm.js';
 import './PauseMenu.js';
+import './Scratchpad.js';
 import './QuizGame.js';
 
 // --- engine de eventos / mapas ----------------------------------------------

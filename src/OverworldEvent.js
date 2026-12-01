@@ -302,6 +302,25 @@ class OverworldEvent {
       popup.init(document.querySelector(".game-container"));
     });
 
+    // 2. Áreas do ENEM: o jogador marca uma ou mais (todas começam marcadas).
+    // O backend sorteia entre as áreas pedidas (`area=matematica,linguagens`).
+    // Todas marcadas = sem filtro (null): inclui também as questões antigas
+    // sem área cadastrada, como fazia a opção "Todas".
+    const AREAS_ENEM = [
+      { label: "Matemática", value: "matematica" },
+      { label: "Linguagens", value: "linguagens" },
+      { label: "Natureza",   value: "ciencias-natureza" },
+      { label: "Humanas",    value: "ciencias-humanas" },
+    ];
+    const areasEscolhidas = await window.PopupWindow.askMultiple({
+      title: "Gincana Acadêmica",
+      text: "Quais áreas do ENEM você quer enfrentar?",
+      options: AREAS_ENEM,
+      confirmLabel: "Começar",
+      emptyHint: "Marque pelo menos uma área.",
+    });
+    const area = areasEscolhidas.length === AREAS_ENEM.length ? null : areasEscolhidas;
+
     // Arcade ENEM tem nível único no pool (todas as questões são 'medio'/2),
     // então não faz sentido perguntar dificuldade — backend serve aleatório
     // dentro da campanha. Deixamos null pra preservar o flow downstream.
@@ -326,6 +345,7 @@ class OverworldEvent {
       totalWrong: 0,
       totalTimeMs: 0,
       totalQuestions: count,
+      area,
       questionsAnswered: 0,
       freeAnswers: 0,
       rewardsTriggered: 0,
@@ -460,6 +480,7 @@ class OverworldEvent {
         idAssunto,
         dificuldade,
         campanha,
+        area: campanha === "medio" ? (run.area || null) : null,
         useFiftyFifty: useFifty,
         onComplete: (result) => {
           run.questionsAnswered++;

@@ -1,0 +1,226 @@
+/* =========================================================
+ * Scratchpad — lousa digital de rascunho dos desafios.
+ * Overlay fixo na viewport (fora do .game-container escalado).
+ * Estrutura: canvas cheio → dica no topo → bandeja de giz embaixo.
+ * ======================================================= */
+
+/* Botão "Rascunho" dentro da caixa do quiz (escala 3.5x do jogo).
+ * Amarelo de destaque: é a porta de entrada da lousa e precisa ser notado. */
+.QuizTutorial_scratchBtn {
+  flex-shrink: 0;
+  margin-left: auto; /* sempre à direita, com ou sem a etiqueta do ENEM */
+  padding: 2px 6px;
+  background: var(--color-bg-menu-selected);
+  border: 1px solid var(--color-accent);
+  border-radius: 2px;
+  color: var(--color-accent);
+  font-family: var(--font-sans);
+  font-size: 7px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.QuizTutorial_scratchBtn:hover,
+.QuizTutorial_scratchBtn:focus-visible {
+  background: var(--color-accent);
+  color: var(--color-bg-dialog);
+  outline: none;
+}
+
+/* Etiqueta do ENEM e botão dividem a mesma linha. Fixa no topo da caixa
+ * durante a rolagem: enunciados longos do ENEM empurravam o botão para
+ * fora da área visível. O fundo opaco e a margem negativa cobrem o
+ * padding do topo, para o texto rolado não aparecer por cima da linha. */
+.QuizTutorial_head {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: -6px 0 3px;
+  padding: 6px 0 3px;
+  background: var(--color-bg-dialog);
+  /* cobre o fiapo de texto que o arredondamento da escala 3.5x deixa acima */
+  box-shadow: 0 -4px 0 var(--color-bg-dialog);
+  border-bottom: 1px dashed rgba(209, 213, 219, 0.25);
+}
+
+.QuizTutorial_head .QuizTutorial_tag {
+  margin: 0;
+}
+
+/* ── Overlay ───────────────────────────────────────────── */
+.Scratchpad {
+  position: fixed;
+  inset: 0;
+  z-index: 9000; /* acima do jogo/HUDs, abaixo de loading e toasts */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 150ms ease-out;
+}
+
+/* Fundo translúcido: a questão continua visível por trás */
+.Scratchpad--see {
+  background-color: rgba(10, 28, 16, 0.45);
+}
+
+/* Lousa opaca, com leve "pó de giz" e moldura de madeira */
+.Scratchpad--board {
+  background-color: var(--color-bg-dialog);
+  background-image:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.05), transparent 60%),
+    radial-gradient(ellipse at 75% 80%, rgba(255, 255, 255, 0.04), transparent 55%);
+  box-shadow: inset 0 0 0 10px var(--color-border-frame), inset 0 0 0 12px #000;
+}
+
+.Scratchpad_canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.Scratchpad--erasing .Scratchpad_canvas {
+  cursor: cell;
+}
+
+.Scratchpad_hint {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin-inline: auto;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ── Bandeja de giz (toolbar) ─────────────────────────── */
+.Scratchpad_tray {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin-inline: auto;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+
+  background: linear-gradient(180deg, var(--color-border-frame-light), var(--color-border-frame));
+  border: 2px solid #000;
+  border-radius: 6px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.2);
+  font-family: var(--font-sans);
+}
+
+.Scratchpad_group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Gizes coloridos */
+.Scratchpad_chalk {
+  width: 34px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  border-radius: 3px;
+  background: var(--chalk);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+}
+
+.Scratchpad_chalk:hover { transform: translateY(-2px); }
+
+.Scratchpad_chalk.is-active {
+  transform: translateY(-4px);
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+
+/* Botões de ferramenta */
+.Scratchpad_btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--color-bg-dialog);
+  border: 1px solid #000;
+  border-radius: 4px;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--shadow-pixel-down);
+}
+
+.Scratchpad_btn span {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.Scratchpad_btn:hover:not(:disabled),
+.Scratchpad_btn:focus-visible {
+  background: var(--color-bg-menu-selected);
+  outline: none;
+}
+
+.Scratchpad_btn.is-active {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-bg-menu-selected);
+}
+
+.Scratchpad_btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Espessura: um ponto do tamanho do traço */
+.Scratchpad_size {
+  padding: 0;
+}
+
+.Scratchpad_size i {
+  display: block;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.Scratchpad_close {
+  border-color: var(--color-accent);
+}
+
+/* Telas estreitas: só ícones na bandeja */
+@media (max-width: 640px) {
+  .Scratchpad_btn span { display: none; }
+  .Scratchpad_btn { padding: 0 8px; }
+  .Scratchpad_chalk { width: 26px; }
+  .Scratchpad_hint { font-size: 11px; }
+}

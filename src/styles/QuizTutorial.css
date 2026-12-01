@@ -6,13 +6,13 @@
 
 /* Animações de feedback de resposta */
 @keyframes QuizTutorial_pulseCorrect {
-  0%   { transform: scale(1);     box-shadow: 0 0 0 0 rgba(88, 214, 141, 0.7); }
-  35%  { transform: scale(1.025); box-shadow: 0 0 0 6px rgba(88, 214, 141, 0); }
-  100% { transform: scale(1);     box-shadow: 0 0 0 0 rgba(88, 214, 141, 0); }
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.025); }
+  100% { transform: scale(1); }
 }
 @keyframes QuizTutorial_shakeWrong {
-  0%, 100% { transform: translateX(0);    box-shadow: 0 0 0 2px rgba(236, 112, 99, 0); }
-  15%      { transform: translateX(-8px); box-shadow: 0 0 0 3px rgba(236, 112, 99, 0.6); }
+  0%, 100% { transform: translateX(0); }
+  15%      { transform: translateX(-8px); }
   30%      { transform: translateX(8px); }
   45%      { transform: translateX(-6px); }
   60%      { transform: translateX(6px); }
@@ -43,12 +43,9 @@
   border: 2px solid var(--color-border-chalk) !important;
   border-radius: 2px;
   color: var(--color-text);
-  font-family: var(--font-retro);
-
-  box-shadow:
-    inset 0 0 0 1px #000,
-    0 0 0 1px #000,
-    0 3px 6px rgba(0, 0, 0, 0.5);
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  box-shadow: none;
   z-index: 101;
 
   scrollbar-width: thin;
@@ -62,16 +59,20 @@
 /* ── Enunciado ─────────────────────────────────────────── */
 .QuizTutorial_p {
   margin: 0;
-  font-size: 9px;
-  line-height: 1.25;
-  letter-spacing: 0.2px;
-  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.2);
+  font-family: var(--font-sans);
+  font-size: 8px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-shadow: none;
   word-break: break-word;
   overflow-wrap: break-word;
 }
 
-.QuizTutorial span         { opacity: 0; }
-.QuizTutorial span.revealed { opacity: 1; }
+/* Só os spans do efeito de escrita (RevealingText, dentro do enunciado).
+ * Antes valia para qualquer span do quiz e escondia o texto de alternativas
+ * com imagem. */
+.QuizTutorial_p span         { opacity: 0; }
+.QuizTutorial_p span.revealed { opacity: 1; }
 
 /* ── Imagens do enunciado ─────────────────────────────── */
 .QuizTutorial_images {
@@ -108,12 +109,14 @@
   background: var(--color-bg-dialog);
   border: 1px solid var(--color-border-chalk);
   color: var(--color-text);
-  font-family: inherit;
-  font-size: 8px;
+  font-family: var(--font-sans);
+  font-size: 7px;
+  letter-spacing: 0;
   padding: 4px 6px;
   cursor: pointer;
   border-radius: 2px;
-  box-shadow: var(--shadow-pixel-down);
+  box-shadow: none;
+  text-shadow: none;
 
   white-space: normal;
   word-break: break-word;
@@ -177,7 +180,6 @@
   transform: translateY(-50%);
   color: rgba(140, 240, 170, 1);
   font-size: 10px;
-  text-shadow: 0 0 4px rgba(88, 214, 141, 0.8);
 }
 
 .QuizTutorial_button2--wrong:disabled,
@@ -205,9 +207,8 @@
 }
 
 @keyframes QuizTutorial_revealCorrect {
-  0%   { box-shadow: 0 0 0 0 rgba(88, 214, 141, 0.6); }
-  50%  { box-shadow: 0 0 0 6px rgba(88, 214, 141, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(88, 214, 141, 0); }
+  0%   { background-color: rgba(88, 214, 141, 0.45); }
+  100% { background-color: rgba(88, 214, 141, 0.25); }
 }
 
 /* Imagens dentro de alternativas */
@@ -224,8 +225,9 @@
   margin-top: 6px;
   padding-top: 4px;
   border-top: 1px dashed var(--color-border-chalk);
-  font-size: 7px;
-  letter-spacing: 0.5px;
+  font-family: var(--font-sans);
+  font-size: 6.5px;
+  letter-spacing: 0;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -278,8 +280,28 @@
 }
 
 .QuizTutorial--medio .QuizTutorial_p {
-  font-size: 7.5px;
-  line-height: 1.35;
+  font-size: 7px;
+  line-height: 1.4;
+}
+
+/* Textos do ENEM trazem quebras de linha (poemas, listas, diálogos): preserva. */
+.QuizTutorial--medio .QuizTutorial_p {
+  white-space: pre-line;
+}
+
+/* Etiqueta "Área · ENEM ano" acima do enunciado */
+.QuizTutorial_tag {
+  align-self: flex-start;
+  margin: 0 0 3px;
+  padding: 1px 4px;
+  font-family: var(--font-sans);
+  font-size: 6px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-chalk);
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
 /* Telas pequenas: uma coluna só */
@@ -287,4 +309,46 @@
   .QuizTutorial_options {
     grid-template-columns: 1fr;
   }
+}
+
+/* ── Explicação do erro gerada por IA ("Tutor") ─────────
+ * Aparece abaixo do feedback depois de um erro; enquanto o backend
+ * gera, mostra "Preparando…" piscando de leve. */
+.QuizTutorial_ai {
+  margin-top: 5px;
+  padding: 4px 6px;
+  border: 1px dashed var(--color-info);
+  border-radius: 2px;
+  background: rgba(102, 221, 255, 0.07);
+  flex-shrink: 0;
+}
+
+.QuizTutorial_aiTitle {
+  margin-bottom: 2px;
+  font-family: var(--font-sans);
+  font-size: 6px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--color-info);
+}
+
+.QuizTutorial_aiText {
+  font-family: var(--font-sans);
+  font-size: 7px;
+  line-height: 1.4;
+  white-space: pre-line;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.QuizTutorial_ai--loading .QuizTutorial_aiText {
+  color: var(--color-text-muted);
+  font-style: italic;
+  animation: QuizTutorial_aiPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes QuizTutorial_aiPulse {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
 }
