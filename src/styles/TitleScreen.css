@@ -155,6 +155,25 @@
   animation: TitleScreen_chevronPulse 700ms ease-in-out infinite;
 }
 
+/* Opção travada (módulo indisponível nesta aplicação): focável para mostrar
+ * o motivo na descrição, mas esmaecida e sem o destaque amarelo. */
+.TitleScreen .KeyboardMenu button.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.TitleScreen .KeyboardMenu button.is-locked:focus,
+.TitleScreen .KeyboardMenu button.is-locked:hover {
+  color: var(--color-text-muted);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+
+.TitleScreen .KeyboardMenu button.is-locked::before {
+  content: none;
+}
+
 /* Separador entre grupos (uso futuro) */
 .TitleScreen .KeyboardMenu .menu-sep {
   pointer-events: none;

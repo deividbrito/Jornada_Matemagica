@@ -49,17 +49,23 @@ class TitleScreen {
         resolve(null);
       });
 
+      // Módulo travado nesta aplicação: continua visível (com 🔒), mas não
+      // entra — mostra o aviso e mantém o jogador nesta tela.
+      const opcaoCampanha = (campanha, label, description) => {
+        if (window.utils.isCampanhaDisponivel(campanha)) {
+          return { label, description, handler: () => { cleanup(); resolve(campanha); } };
+        }
+        return {
+          label,
+          description: window.utils.MSG_MODULO_INDISPONIVEL,
+          locked: true,
+          handler: () => window.utils.avisarModuloIndisponivel(),
+        };
+      };
+
       menu.setOptions([
-        {
-          label: "Ensino Fundamental",
-          description: "Questões do 6º ao 9º ano",
-          handler: () => { cleanup(); resolve("fundamental"); }
-        },
-        {
-          label: "Modo ENEM",
-          description: "Desafios no estilo ENEM — modo arcade!",
-          handler: () => { cleanup(); resolve("medio"); }
-        },
+        opcaoCampanha("fundamental", "Ensino Fundamental", "Questões do 6º ao 9º ano"),
+        opcaoCampanha("medio", "Modo ENEM", "Desafios no estilo ENEM — modo arcade!"),
         {
           label: "Voltar",
           description: "Voltar ao menu principal (ou pressione Esc)",
@@ -71,7 +77,18 @@ class TitleScreen {
 
   async getOptions(resolve, container) {
     const safeFile = this.progress.getSaveFile();
-    const hasRemoteSave = await this.progress.hasRemoteSaveData();
+    const remoteSave = await this.progress.getRemoteSaveFile();
+    // "Continuar" carrega o save remoto se houver; senão, o local (ver load()).
+    const saveAtual = remoteSave || safeFile;
+    const saveDisponivel = !!saveAtual &&
+      window.utils.isCampanhaDisponivel(saveAtual.campanha || "fundamental");
+    const fasesDisponiveis = window.utils.isCampanhaDisponivel("fundamental");
+    const opcaoTravada = (label) => ({
+      label,
+      description: window.utils.MSG_MODULO_INDISPONIVEL,
+      locked: true,
+      handler: () => window.utils.avisarModuloIndisponivel(),
+    });
 
     return [
       {
@@ -96,14 +113,21 @@ class TitleScreen {
           resolve({ action: "new" });
         }
       },
-      (safeFile || hasRemoteSave) && {
+      // Save de um módulo travado (ex.: história do Ensino Fundamental):
+      // a opção aparece com 🔒 e só mostra o aviso.
+      saveAtual && !saveDisponivel && opcaoTravada("Continuar jogo"),
+      saveAtual && saveDisponivel && {
         label: "Continuar jogo",
         description: "Continue sua aventura!",
         handler: async () => {
-          this.close();
-          if (hasRemoteSave) {
-            await this.progress.load();
+          // load() usa o save remoto e cai para o local (convidado) — antes
+          // o save local nunca era aplicado aqui.
+          await this.progress.load();
+          if (!window.utils.isCampanhaDisponivel(this.progress.campanha)) {
+            window.utils.avisarModuloIndisponivel();
+            return;
           }
+          this.close();
           resolve({ action: "continue" });
         }
       },
@@ -120,7 +144,10 @@ class TitleScreen {
       // a fase pelo diálogo (com cutscenes de provocação/redenção).
       // Selecionar Fase: teleporta direto pra arena. Útil pra replay/treino
       // sem precisar re-assistir as cutscenes.
-      this.progress.hasRemoteSession() && {
+      // As fases (arenas dos magos) são todas do Ensino Fundamental: com o
+      // módulo travado, a opção aparece com 🔒 e só mostra o aviso.
+      this.progress.hasRemoteSession() && !fasesDisponiveis && opcaoTravada("Selecionar Fase"),
+      this.progress.hasRemoteSession() && fasesDisponiveis && {
         label: "Selecionar Fase",
         description: "Acesso direto às arenas — replay/treino",
         handler: () => {

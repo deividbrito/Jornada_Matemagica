@@ -197,18 +197,24 @@ class Progress {
     return value > 50 ? Math.round(value / 16) : value;
   }
 
-  async hasRemoteSaveData() {
-    if (!this.hasRemoteSession()) return false;
+  // Save remoto válido (com mapId) ou null. Usado pela TitleScreen para saber
+  // se há o que continuar e de qual campanha ele é.
+  async getRemoteSaveFile() {
+    if (!this.hasRemoteSession()) return null;
     try {
       const sessaoId = this.sessaoData.sessao.id;
       const json = await window.api.fetch(`/api/progressos/${sessaoId}`);
       const file = this._parseSaveFile(json && json.ponto_de_salvamento);
-      return !!(file && file.mapId);
+      return file && file.mapId ? file : null;
     } catch (err) {
-      if (err.status && err.status < 500) return false;
+      if (err.status && err.status < 500) return null;
       console.error("Erro ao verificar progresso remoto:", err);
-      return false;
+      return null;
     }
+  }
+
+  async hasRemoteSaveData() {
+    return !!(await this.getRemoteSaveFile());
   }
 
   // ponto_de_salvamento pode vir como objeto (coluna JSON) ou string (LONGTEXT).

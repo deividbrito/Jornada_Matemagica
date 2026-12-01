@@ -23,6 +23,12 @@
  outline: 0;
 }
 
+/* Opção travada (módulo indisponível): visível e focável, mas esmaecida. */
+.KeyboardMenu button.is-locked {
+ opacity: 0.55;
+ cursor: not-allowed;
+}
+
 .KeyboardMenu .option {
   position: relative;
  }

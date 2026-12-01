@@ -253,12 +253,21 @@ class Overworld {
     if (skipTitle) {
       // Continua direto da run longa: sem TitleScreen, sem LoginForm.
       await this.progress.load();
-      initialHeroState = {
-        x: window.utils.withGrid(this.progress.startingHeroX),
-        y: window.utils.withGrid(this.progress.startingHeroY),
-        direction: this.progress.startingHeroDirection,
-      };
-    } else {
+      if (window.utils.isCampanhaDisponivel(this.progress.campanha)) {
+        initialHeroState = {
+          x: window.utils.withGrid(this.progress.startingHeroX),
+          y: window.utils.withGrid(this.progress.startingHeroY),
+          direction: this.progress.startingHeroDirection,
+        };
+      } else {
+        // Run de um módulo travado nesta aplicação (a história do Ensino
+        // Fundamental): não pula a TitleScreen — avisa e mostra o menu.
+        skipTitle = false;
+        window.utils.avisarModuloIndisponivel();
+      }
+    }
+
+    if (!skipTitle) {
       this.titleScreen = new window.TitleScreen({
         progress: this.progress
       });
@@ -291,6 +300,15 @@ class Overworld {
         this.progress.reset();
         try { await this.progress.save(); } catch (_) { /* offline ok */ }
       }
+    }
+
+    // Rede de segurança: nenhum caminho pode abrir um módulo travado nesta
+    // aplicação (ex.: fallback sem escolha de campanha, cujo padrão em
+    // Progress é "fundamental"). Cai no início do módulo liberado.
+    if (!window.utils.isCampanhaDisponivel(this.progress.campanha)) {
+      this.progress.campanha = window.utils.campanhaPadrao();
+      this.progress.reset();
+      initialHeroState = null;
     }
 
     // storyFlags vêm do save (carregado em progress.load) ou estão vazios

@@ -74,7 +74,35 @@ const utils = {
       return "Auditorio_M";
     }
     return mapId;
-  }
+  },
+
+  // --- Módulos (campanhas) liberados nesta aplicação ------------------------
+  // Hoje só o Ensino Médio (ENEM). Para liberar outro módulo num deploy, defina
+  // no build: VITE_CAMPANHAS_DISPONIVEIS=medio,fundamental
+  isCampanhaDisponivel(campanha) {
+    return CAMPANHAS_DISPONIVEIS.includes(campanha || "fundamental");
+  },
+
+  // Campanha usada quando nenhuma foi escolhida (ou a escolhida está travada).
+  campanhaPadrao() {
+    return CAMPANHAS_DISPONIVEIS[0];
+  },
+
+  avisarModuloIndisponivel() {
+    if (window.toast) window.toast.warn(MSG_MODULO_INDISPONIVEL, 3500);
+  },
+
+  MSG_MODULO_INDISPONIVEL: "Desculpe! Este módulo não está disponível para esta aplicação.",
 
 }
+
+const MSG_MODULO_INDISPONIVEL = utils.MSG_MODULO_INDISPONIVEL;
+const CAMPANHAS_DISPONIVEIS = (() => {
+  const lista = String(import.meta.env.VITE_CAMPANHAS_DISPONIVEIS || "medio")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s === "medio" || s === "fundamental");
+  return lista.length ? lista : ["medio"];
+})();
+
 window.utils = utils;

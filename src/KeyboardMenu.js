@@ -7,15 +7,21 @@ class KeyboardMenu {
     this.descriptionContainer = config.descriptionContainer || null;
   }
 
-// --- DENTRO DE KeyboardMenu.js ---
+  // Opções aceitam:
+  //   disabled: true → botão inativo (sem foco, pulado pelas setas)
+  //   locked: true   → "travado": aparece esmaecido com 🔒, mas recebe foco
+  //                    (a descrição explica o motivo) e o clique chama o
+  //                    handler normalmente — quem cria a opção decide o aviso.
   setOptions(options) {
     this.options = options;
     this.element.innerHTML = this.options.map((option, index) => {
       const disabledAttr = option.disabled ? "disabled" : "";
+      const lockedAttrs = option.locked ? `class="is-locked" aria-disabled="true"` : "";
+      const label = option.locked ? `🔒 ${option.label}` : option.label;
       return (`
         <div class="option">
-          <button ${disabledAttr} data-button="${index}" data-description="${option.description}">
-            ${option.label}
+          <button ${disabledAttr} ${lockedAttrs} data-button="${index}" data-description="${option.description}">
+            ${label}
           </button>
           <span class="right">${option.right ? option.right() : ""}</span>
         </div>
@@ -48,8 +54,13 @@ class KeyboardMenu {
       })
     })
 
+    // Foco inicial na 1ª opção disponível (pula as travadas; as setas ainda
+    // passam por elas para mostrar o motivo na descrição).
     setTimeout(() => {
-      this.element.querySelector("button[data-button]:not([disabled])").focus();
+      const first =
+        this.element.querySelector("button[data-button]:not([disabled]):not(.is-locked)") ||
+        this.element.querySelector("button[data-button]:not([disabled])");
+      if (first) first.focus();
     }, 10)
   }
 
