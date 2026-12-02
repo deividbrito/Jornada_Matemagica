@@ -21,6 +21,7 @@ class QuizGame {
     this.quizId = null;
     this.timeTaken = 0;
     this.files = []; // NOVO: imagens do enunciado
+    this._preloadedImages = []; // Image() já baixadas (ver _preloadImages)
 
     this.canProceed = false;
     this.lastResult = null;
@@ -72,6 +73,57 @@ class QuizGame {
   // ou a requisição falhou de forma transitória, re-rolar costuma resolver.
   static get MAX_FETCH_ATTEMPTS() { return 3; }
   static get FETCH_RETRY_DELAY_MS() { return 400; }
+  // Prazo para cada imagem da questão carregar no pré-carregamento.
+  static get IMAGE_TIMEOUT_MS() { return 8000; }
+
+  // O banco guarda as URLs originais do enem.dev; o jogo serve uma cópia
+  // delas em public/enem (ver scripts/espelhar-imagens-enem.mjs), no mesmo
+  // caminho. Devolve null se a URL não é de questão do enem.dev.
+  static localImageUrl(url) {
+    const m = /^https:\/\/enem\.dev\/(\d{4}\/questions\/[^?#]+)$/.exec(String(url));
+    return m ? `/enem/${m[1]}` : null;
+  }
+
+  // Carrega uma imagem; resolve true se ela carregar dentro do prazo. O
+  // objeto Image fica guardado em `keep` para o navegador reaproveitar a
+  // imagem já baixada na hora de renderizar.
+  static _loadImage(url, keep) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      let timer = null;
+      const finish = (ok) => {
+        clearTimeout(timer);
+        img.onload = img.onerror = null;
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(false), QuizGame.IMAGE_TIMEOUT_MS);
+      img.onload = () => finish(img.naturalWidth > 0);
+      img.onerror = () => finish(false);
+      img.src = url;
+      keep.push(img);
+    });
+  }
+
+  // Resolve a URL que de fato carregou: primeiro a cópia local, depois a
+  // original no enem.dev (questão que ainda não foi espelhada, ou cópia
+  // indisponível). null se nenhuma carregar.
+  static async _resolveImage(url, keep) {
+    for (const candidata of [QuizGame.localImageUrl(url), url]) {
+      if (candidata && await QuizGame._loadImage(candidata, keep)) return candidata;
+    }
+    return null;
+  }
+
+  // Se mesmo assim uma imagem falhar na renderização, troca o ícone de
+  // imagem quebrada (com o texto alternativo enorme) por um aviso discreto.
+  static _fallbackOnImageError(img) {
+    img.addEventListener("error", () => {
+      const aviso = document.createElement("div");
+      aviso.classList.add("QuizTutorial_imageError");
+      aviso.textContent = "Não foi possível carregar a imagem.";
+      img.replaceWith(aviso);
+    }, { once: true });
+  }
 
   // Uma questão só é "carregável" se tiver enunciado e pelo menos 2 alternativas.
   // O backend pode devolver 200 com payload incompleto (ex.: quiz sem
@@ -138,11 +190,31 @@ class QuizGame {
             throw Object.assign(new Error("Questão recebida está incompleta."), { malformed: true });
           }
 
+          // Questão com imagem só é exibida se a imagem carregar: sem ela o
+          // enunciado fica impossível de responder. Falhou → re-roll.
+          const files = Array.isArray(data.files) ? data.files : [];
+          const imagens = [...new Set([
+            ...files,
+            ...data.options.map((o) => o && o.file).filter(Boolean),
+          ])];
+          const resolvidas = new Map(); // URL do banco → URL que carregou
+          if (imagens.length > 0) {
+            const preloaded = [];
+            const urls = await Promise.all(imagens.map((u) => QuizGame._resolveImage(u, preloaded)));
+            if (urls.some((u) => !u)) {
+              throw Object.assign(new Error("Imagem da questão não carregou."), { imageFailed: true });
+            }
+            imagens.forEach((u, i) => resolvidas.set(u, urls[i]));
+            this._preloadedImages = preloaded;
+          }
+
           this.quizId = data.id;
           this.text = data.pergunta;
-          this.options = data.options;
+          this.options = data.options.map((o) =>
+            o && o.file ? { ...o, file: resolvidas.get(o.file) } : o
+          );
           this.questionDifficulty = data.dificuldade ?? this.dificuldade ?? "1";
-          this.files = Array.isArray(data.files) ? data.files : [];
+          this.files = files.map((u) => resolvidas.get(u));
           this.areaInfo = data.area || null;
           this.enemAno = data.enem_ano || null;
           this.loadFailed = false;
@@ -181,12 +253,16 @@ class QuizGame {
   _applyLoadFailure(err) {
     const isNotFound = err && err.status === 404;
     const isMalformed = err && err.malformed === true;
+    const isImageFailed = err && err.imageFailed === true;
 
     let toastMsg;
     let boxMsg;
     if (isNotFound) {
       toastMsg = "Não há perguntas disponíveis para este desafio agora.";
       boxMsg = "Não encontramos uma pergunta para este desafio. Tente novamente mais tarde.";
+    } else if (isImageFailed) {
+      toastMsg = "Não foi possível carregar as imagens da pergunta. Verifique sua conexão.";
+      boxMsg = "Não foi possível carregar a pergunta. Tente novamente mais tarde.";
     } else if (isMalformed) {
       toastMsg = "A pergunta veio com um problema. Tente novamente.";
       boxMsg = "Não foi possível carregar a pergunta. Tente novamente mais tarde.";
@@ -285,6 +361,7 @@ class QuizGame {
         img.src = url;
         img.classList.add("QuizTutorial_image");
         img.alt = "Imagem da questão";
+        QuizGame._fallbackOnImageError(img);
         imgContainer.appendChild(img);
       });
       this.element.appendChild(imgContainer);
@@ -306,6 +383,7 @@ class QuizGame {
         img.src = option.file;
         img.classList.add("QuizTutorial_button_image");
         img.alt = option.texto || "Alternativa";
+        QuizGame._fallbackOnImageError(img);
         btn.appendChild(img);
         // Se tiver texto além da imagem, mostra embaixo
         if (option.texto && option.texto.trim()) {

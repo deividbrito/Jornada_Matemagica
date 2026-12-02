@@ -91,6 +91,18 @@
   border-radius: 2px;
   image-rendering: auto;
   background: rgba(0, 0, 0, 0.2);
+  /* Limita o texto alternativo, caso a imagem quebre antes do fallback. */
+  font-size: 7px;
+}
+
+/* Aviso que substitui uma imagem que não carregou (ver _fallbackOnImageError) */
+.QuizTutorial_imageError {
+  padding: 6px 10px;
+  border: 1px dashed var(--color-border-chalk);
+  border-radius: 2px;
+  color: var(--color-text-muted);
+  font-size: 7px;
+  text-align: center;
 }
 
 /* ── Grid de alternativas ─────────────────────────────── */
@@ -218,6 +230,7 @@
   object-fit: contain;
   pointer-events: none;
   image-rendering: auto;
+  font-size: 7px;
 }
 
 /* ── Área de continuar (indicador de delay + Enter) ───── */
