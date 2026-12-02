@@ -31,6 +31,7 @@ import './styles/XpBar.css';
 import './styles/FaseSelector.css';
 import './styles/FaseHUD.css';
 import './styles/FaseResult.css';
+import './styles/ArcadeScreens.css';
 import './styles/Scratchpad.css';
 
 // --- camada de infra (sem dependências entre si) ----------------------------
@@ -71,6 +72,7 @@ import './XpBar.js';
 import './FaseHUD.js';
 import './FaseSelector.js';
 import './FaseRunner.js';
+import './ArcadeScreens.js';
 
 // --- domínio do jogo --------------------------------------------------------
 import './LoginForm.js';

@@ -205,6 +205,156 @@
   color: rgba(140, 240, 170, 1);
 }
 
+/* Prévia da tela de questão no tutorial do Modo ENEM (TitleScreen._demoQuestao).
+ * Imita o QuizTutorial em escala nativa; é só ilustração (aria-hidden). */
+.OnbDemo {
+  position: relative;
+  max-width: 560px;
+  margin: 18px auto 4px;
+  padding: 12px 14px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: left;
+  background: var(--color-bg-dialog);
+  border: 3px solid var(--color-border-frame);
+  box-shadow: inset 0 0 0 1px #000;
+}
+
+.OnbDemo_label {
+  position: absolute;
+  top: -11px;
+  left: 10px;
+  padding: 0 6px;
+  font-family: var(--font-retro);
+  font-size: 15px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  background: var(--color-bg-dialog);
+}
+
+.OnbDemo_head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.OnbDemo_tag {
+  padding: 1px 6px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-chalk);
+  border-radius: 2px;
+}
+
+.OnbDemo_scratch {
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+  animation: OnbDemo_pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes OnbDemo_pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 235, 59, 0); }
+  50%      { box-shadow: 0 0 0 4px rgba(255, 235, 59, 0.28); }
+}
+
+.OnbDemo_text {
+  margin-bottom: 8px;
+}
+
+.OnbDemo_opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-border-chalk);
+}
+
+.OnbDemo_opt {
+  padding: 4px 8px;
+  font-size: 14px;
+  border: 1px solid var(--color-border-chalk);
+  border-radius: 2px;
+}
+
+.OnbDemo_opt.is-right {
+  color: rgba(220, 255, 230, 1);
+  background: rgba(88, 214, 141, 0.25);
+  border-color: rgba(88, 214, 141, 0.9);
+}
+
+.OnbDemo_opt.is-right::after { content: "  ✓"; }
+
+.OnbDemo_opt.is-wrong {
+  color: rgba(255, 220, 220, 1);
+  background: rgba(236, 112, 99, 0.18);
+  border-color: rgba(236, 112, 99, 0.9);
+}
+
+.OnbDemo_opt.is-wrong::after { content: "  ✗"; }
+
+.OnbDemo_opt.is-dim {
+  opacity: 0.3;
+}
+
+.OnbDemo_ai {
+  margin-bottom: 8px;
+  padding: 6px 9px;
+  background: rgba(102, 221, 255, 0.07);
+  border: 1px dashed var(--color-info);
+  border-radius: 2px;
+}
+
+.OnbDemo_aiTitle {
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--color-info);
+}
+
+.OnbDemo_aiText {
+  font-size: 14px;
+}
+
+.OnbDemo_tryWrap {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.OnbDemo_try {
+  padding: 8px 22px;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--color-bg-menu-selected);
+  border: 2px solid var(--color-accent);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.OnbDemo_try:hover,
+.OnbDemo_try:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .OnbDemo_scratch { animation: none; }
+}
+
 /* Timer do modo arcade — mesmo estilo das caixas do ArcadeHUD */
 .ArcadeTimer {
   position: absolute;

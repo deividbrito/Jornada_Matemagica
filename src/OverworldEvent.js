@@ -358,8 +358,21 @@ class OverworldEvent {
       ended: false,
       // null = adaptativo via PlayerState; "1"/"2"/"3" sobrescreve.
       dificuldadeManual,
+      // Resultado de cada questão ("ok" | "err" | "skip"), pra tela final.
+      results: [],
+      // Recorde/total de provas ANTES desta gincana (pro "Novo recorde!").
+      // null = desconhecido (ainda carregando ou falhou): a tela final omite.
+      metaAntes: null,
     };
     window.arcadeStats = { total: 0, correct: 0, startTime, questionsPerMage: count };
+
+    // Em paralelo, sem segurar o início da gincana.
+    window.arcadeMeta.getMeta().then((meta) => {
+      const run = window.arcadeRun;
+      if (run && run.startTime === startTime && meta && !meta._fallback) {
+        run.metaAntes = { bestScore: meta.bestScore || 0, totalRuns: meta.totalRuns || 0 };
+      }
+    }).catch(() => {});
 
     window.audioManager.playBgm("audio/bgm/arcade.mp3");
 
@@ -490,6 +503,7 @@ class OverworldEvent {
           // se o backend estiver fora), mas NÃO pontua, não tira vida e não
           // mexe no streak.
           if (!result || typeof result.isCorrect !== "boolean" || result.unscored) {
+            run.results.push("skip");
             if (window.arcadeHUD) {
               window.arcadeHUD.updateEtapa(run.questionsAnswered, run.totalQuestions);
             }
@@ -506,6 +520,7 @@ class OverworldEvent {
 
           window.arcadeStats.total++;
           run.totalTimeMs += result.timeTaken || 0;
+          run.results.push(result.isCorrect ? "ok" : "err");
 
           if (result.isCorrect) {
             window.arcadeStats.correct++;
@@ -645,7 +660,6 @@ class OverworldEvent {
     const seconds = Math.floor((elapsedMs % 60000) / 1000);
     const timeStr = `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
     const total = run.totalCorrect + run.totalWrong;
-    const pct = total > 0 ? Math.round((run.totalCorrect / total) * 100) : 0;
     const avgTimeMs = total > 0 ? Math.round(run.totalTimeMs / total) : 0;
 
     const runResult = {
@@ -663,57 +677,30 @@ class OverworldEvent {
       avgTimeMs,
     };
 
-    const meta = await window.arcadeMeta.recordRun(runResult);
-
-    const medalsHtml = meta.medalsEarned.length
-      ? `<div class="ArcadeRunEnd_medals">${meta.medalsEarned.map(m =>
-          `<span class="ArcadeRunEnd_medal">${m.icon} ${m.label}</span>`).join("")}</div>`
-      : "";
-
-    const rankLineAfter = meta.rankAfter;
-    const rankLabel = meta.rankedUp
-      ? `<b style="color:#88ff99">${rankLineAfter.name}</b> ⬆`
-      : `<b>${rankLineAfter.name}</b>`;
-
-    const titleStr = victory ? "Você passou!" : "Não foi dessa vez...";
-    const subtitle = victory
-      ? "Você respondeu a todas as questões da gincana!"
-      : "Suas tentativas acabaram. Revise o conteúdo e tente de novo.";
-
-    let persistenceWarning = "";
-    if (meta.reason === "local") {
-      persistenceWarning = `<div style="font-size:8px;color:#66ddff;text-align:center;margin-top:6px;border:1px solid #66ddff;padding:4px;">ℹ Modo <b>convidado</b>: progresso salvo neste navegador. Faça login para guardar na nuvem e ver seu ranking.</div>`;
-    } else if (meta.reason === "api-error") {
-      persistenceWarning = `<div style="font-size:8px;color:#ff5577;text-align:center;margin-top:6px;border:1px solid #ff5577;padding:4px;">⚠ <b>Falha ao contatar o servidor</b>. Esta prova não foi salva. Verifique sua conexão.</div>`;
-    } else if (meta.reason === "local-error") {
-      persistenceWarning = `<div style="font-size:8px;color:#ff5577;text-align:center;margin-top:6px;border:1px solid #ff5577;padding:4px;">⚠ Não foi possível salvar localmente (armazenamento cheio/bloqueado).</div>`;
+    // Salvar pode levar alguns segundos (API): mostra "Salvando…" se demorar.
+    let salvandoVisivel = false;
+    const salvandoTimer = setTimeout(() => {
+      if (window.loadingOverlay) {
+        window.loadingOverlay.show("Salvando sua prova…");
+        salvandoVisivel = true;
+      }
+    }, 300);
+    let meta;
+    try {
+      meta = await window.arcadeMeta.recordRun(runResult);
+    } finally {
+      clearTimeout(salvandoTimer);
+      if (salvandoVisivel) window.loadingOverlay.hide();
     }
 
-    const html = `
-      ${subtitle}
-      <div class="ArcadeRunEnd_grid">
-        <div><b>Pontos:</b> ${run.score}</div>
-        <div><b>Acertos:</b> ${run.totalCorrect}/${total} (${pct}%)</div>
-        <div><b>Tentativas:</b> ${run.lives}/${run.maxLives}</div>
-        <div><b>Streak máx:</b> ${run.maxStreak}</div>
-        <div><b>Tempo:</b> ${timeStr}</div>
-        <div><b>Méd/quest:</b> ${(avgTimeMs/1000).toFixed(1)}s</div>
-      </div>
-      ${medalsHtml}
-      <div style="font-size:9px;text-align:center">+${meta.xpGained} XP</div>
-      <div class="ArcadeRunEnd_xpBar"><div class="ArcadeRunEnd_xpFill" data-xpfill></div></div>
-      <div class="ArcadeRunEnd_xpLabel">Rank: ${rankLabel}</div>
-      ${persistenceWarning}
-    `;
-
-    const popup = new window.PopupWindow({
-      title: titleStr,
-      text: html,
-      buttons: [
-        { label: "Jogar novamente", value: "replay" },
-        { label: "Voltar ao menu",  value: "menu" },
-      ],
-      onComplete: (value) => {
+    // Tela cheia fora do canvas (ArcadeScreens): nota, questão a questão,
+    // medalhas, XP e rank.
+    window.arcadeScreens.mostrarResultado({
+      victory,
+      run,
+      resultado: runResult,
+      meta,
+      onEscolha: (value) => {
         if (window.arcadeHUD) window.arcadeHUD.hide();
         const oldTimer = document.querySelector(".ArcadeTimer");
         if (oldTimer) oldTimer.remove();
@@ -730,15 +717,6 @@ class OverworldEvent {
         }
       },
     });
-    popup.init(document.querySelector(".game-container"));
-
-    setTimeout(() => {
-      const fill = document.querySelector("[data-xpfill]");
-      if (fill) {
-        const pct = Math.round(meta.rankAfter.progress * 100);
-        fill.style.width = pct + "%";
-      }
-    }, 100);
   }
 
   // Compat

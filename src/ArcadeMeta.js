@@ -50,6 +50,11 @@ class ArcadeMeta {
     return window.progress?.sessaoData?.jogador?.id || null;
   }
 
+  // true se há jogador autenticado (boletim/ranking vêm do servidor).
+  isLogado() {
+    return !!this._idJogador();
+  }
+
   _idSessao() {
     if (!window.api || !window.api.isLogged()) return null;
     return window.progress?.sessaoData?.sessao?.id || null;
@@ -150,7 +155,8 @@ class ArcadeMeta {
       return data;
     } catch (err) {
       console.warn("Falha ao carregar meta da gincana:", err);
-      return this._defaultMeta();
+      // `_fallback`: zeros de reserva, não dados reais — as telas avisam o erro.
+      return { ...this._defaultMeta(), _fallback: true };
     }
   }
 
@@ -188,7 +194,7 @@ class ArcadeMeta {
       return await window.api.fetch(`${this.apiBase}/ranking?limit=${limit}&id_jogador=${id}`);
     } catch (err) {
       console.warn("Falha ao carregar ranking global:", err);
-      return { xp: [], bestScore: [], victories: [], playerPositions: null };
+      return { xp: [], bestScore: [], victories: [], playerPositions: null, _fallback: true };
     }
   }
 

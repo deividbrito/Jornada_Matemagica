@@ -2615,13 +2615,16 @@ window.OverworldMaps = {
             "&nbsp;• <b>+1 📘 revisão grátis</b> — se tudo já está cheio, você ganha uma revisão (seu próximo erro não consome tentativa).<br><br>" +
 
             "<b>🎓 Altares de Apoio (checkpoints da gincana)</b><br>" +
-            "Ao longo da run surgem <b>altares</b> em checkpoints equilibrados. Em cada altar você escolhe <b>1 de 3 buffs</b> sorteados. Em média aparece <b>1 altar a cada 10 questões</b> — então uma gincana de 5-10 tem 1 altar, de 15-20 tem 2, e uma de 60 tem 6 altares ao longo do caminho.<br><br>" +
+            "Ao longo da run surgem <b>altares</b> em checkpoints equilibrados. Em cada altar você escolhe <b>1 de 3 buffs</b> sorteados. Uma gincana de <b>5 ou 10</b> questões tem <b>1 altar</b>; uma de <b>15</b> tem <b>2</b>.<br><br>" +
 
             "Buffs possíveis no altar:<br>" +
             "&nbsp;• <b>📘 Revisão</b> — seu próximo erro não consome tentativa.<br>" +
             "&nbsp;• <b>✂ Dica 50/50</b> — a próxima questão já vem com 2 alternativas erradas eliminadas.<br>" +
             "&nbsp;• <b>⏸ Concentração</b> — nas próximas 3 questões, o bônus de tempo vale em <b>dobro</b>.<br>" +
             "&nbsp;• <b>✦ Nota Dupla</b> — seu próximo acerto vale o <b>dobro</b> de pontos.<br><br>" +
+
+            "<b>✏ Em cada questão</b><br>" +
+            "Use o botão <b>✏ Rascunho</b> para abrir uma lousa e fazer as contas. Se errar, a alternativa correta fica destacada e o <b>🤖 Tutor</b> explica o seu erro.<br><br>" +
 
             "Os buffs ativos aparecem no canto superior esquerdo do HUD. Boa sorte! ✏️"
         },

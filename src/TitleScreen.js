@@ -133,7 +133,7 @@ class TitleScreen {
       },
       this.hasArcadeHistory() && {
         label: "Boletim",
-        description: "Veja seu rank, XP e melhores provas da Gincana Acadêmica",
+        description: "Seu rank, XP, medalhas e histórico de provas da Gincana Acadêmica",
         handler: () => {
           this.keyboardMenu.pause();
           this.showArcadeRanking(container, () => this.keyboardMenu.resume());
@@ -178,7 +178,7 @@ class TitleScreen {
       },
       {
         label: "Ranking Global",
-        description: "Veja os melhores jogadores da Gincana Acadêmica",
+        description: "Os melhores da Gincana Acadêmica por XP, pontuação e aprovações",
         handler: () => {
           this.keyboardMenu.pause();
           this.showGlobalRanking(container, () => this.keyboardMenu.resume());
@@ -199,63 +199,16 @@ class TitleScreen {
     ].filter(Boolean);
   }
 
+  // Boletim e Ranking Global: telas cheias do ArcadeScreens (fora do canvas).
+  // `onClose` devolve o controle ao menu (que fica pausado enquanto isso).
   async showArcadeRanking(container, onClose) {
-    const [meta, top] = await Promise.all([
-      window.arcadeMeta.getMeta(),
-      window.arcadeMeta.getLeaderboard(10),
-    ]);
-    const rank = meta.rank || window.arcadeMeta.getRankInfo(meta.xp || 0);
-
-    const rows = top.map((s, i) => {
-      const result = s.victory ? "✓" : "✗";
-      const ms = s.elapsedMs || 0;
-      const mm = Math.floor(ms / 60000);
-      const ss = Math.floor((ms % 60000) / 1000);
-      const timeStr = ms > 0 ? `${mm}m${ss.toString().padStart(2, "0")}s` : "--";
-      return `<tr>
-        <td>${i + 1}</td>
-        <td>${result}</td>
-        <td>${s.score}</td>
-        <td>${s.correct}/${s.total}</td>
-        <td>${s.questionsPerMage || "-"}</td>
-        <td>${s.maxStreak}</td>
-        <td>${timeStr}</td>
-      </tr>`;
-    }).join("");
-
-    const xpPct = Math.round(rank.progress * 100);
-    const nextLine = rank.isMax
-      ? `<i>Rank máximo!</i>`
-      : `Próximo: <b>${rank.nextName}</b> (${rank.xp - rank.currentXp}/${rank.nextXp - rank.currentXp} XP)`;
-
-    const html = `
-      <div style="text-align:center; margin-bottom:14px;">
-        <div style="font-size:24px; color:#ffeb3b; margin-bottom:8px;"><b>${rank.name}</b></div>
-        <div class="ArcadeRunEnd_xpBar" style="margin:6px auto; height:10px;"><div class="ArcadeRunEnd_xpFill" style="width:${xpPct}%"></div></div>
-        <div style="font-size:14px; color:#cce0ff;">${nextLine}</div>
-      </div>
-      <div style="font-size:16px; margin:8px 0; text-align:center;">
-        Provas: <b>${meta.totalRuns}</b> · Aprovações: <b>${meta.victories}</b> · Melhor: <b>${meta.bestScore}</b> · Streak máx: <b>${meta.maxStreak}</b>
-      </div>
-      <div style="font-size:16px; margin:8px 0; text-align:center;">
-        🏆 ${meta.medals.semFalhas} · ⚡ ${meta.medals.velocista} · 📚 ${meta.medals.tempestade}
-      </div>
-      <table style="width:100%; border-collapse:collapse; font-size:15px; text-align:center; margin-top:12px;">
-        <tr style="border-bottom:2px solid var(--menu-border-color); color:#ffeb3b;">
-          <th style="padding:4px;">#</th><th>R</th><th>Pts</th><th>Acer</th><th>Etapas</th><th>Streak</th><th>Tempo</th>
-        </tr>
-        ${rows || `<tr><td colspan="7" style="padding:12px;">Sem provas ainda.</td></tr>`}
-      </table>
-    `;
-
-    const popup = new window.PopupWindow({
-      title: "Boletim",
-      text: html,
-      size: "large",
-      onComplete: () => { if (onClose) onClose(); },
-    });
-    // Mounta no body (regra UX-D): TitleScreen e seus popups vivem em escala nativa.
-    popup.init(document.body);
+    try {
+      await window.arcadeScreens.mostrarBoletim({ onClose });
+    } catch (err) {
+      console.error("Erro ao abrir o boletim:", err);
+      if (window.toast) window.toast.error("Não foi possível abrir o boletim.");
+      if (onClose) onClose();
+    }
   }
 
   hasArcadeHistory() {
@@ -264,64 +217,13 @@ class TitleScreen {
   }
 
   async showGlobalRanking(container, onClose) {
-    const data = await window.arcadeMeta.getGlobalRanking(10);
-    const loggedIn = !!(window.progress && window.progress.hasRemoteSession());
-
-    const renderTable = (list, cols, sortKey) => {
-      if (!list || list.length === 0) {
-        return `<div style="font-size:15px;text-align:center;padding:12px;opacity:0.7;">Sem jogadores ainda.</div>`;
-      }
-      const headerRow = `<tr style="border-bottom:2px solid var(--menu-border-color);color:#ffeb3b;">
-        <th style="padding:4px;">#</th><th style="text-align:left;padding:4px 6px;">Jogador</th>${cols.map(c => `<th style="padding:4px;">${c.label}</th>`).join("")}
-      </tr>`;
-      const rows = list.map((p, i) => `<tr>
-        <td style="padding:3px;">${i + 1}</td>
-        <td style="text-align:left;padding:3px 6px;">${p.nome}</td>
-        ${cols.map(c => `<td style="padding:3px;">${c.fmt(p)}</td>`).join("")}
-      </tr>`).join("");
-      const posLine = (loggedIn && data.playerPositions && data.playerPositions[sortKey])
-        ? `<div style="font-size:14px;text-align:center;margin-top:8px;color:#88ff99;">Sua posição: <b>#${data.playerPositions[sortKey]}</b></div>`
-        : (loggedIn
-            ? `<div style="font-size:14px;text-align:center;margin-top:8px;color:#cce0ff;"><i>Jogue uma prova para entrar no ranking.</i></div>`
-            : `<div style="font-size:14px;text-align:center;margin-top:8px;color:#ffaa33;"><i>Faça login para participar do ranking.</i></div>`);
-      return `<table style="width:100%;border-collapse:collapse;font-size:15px;text-align:center;">
-        ${headerRow}${rows}
-      </table>${posLine}`;
-    };
-
-    const section = (title, list, cols, sortKey) => `
-      <div style="font-size:18px;color:#ffeb3b;margin-top:16px;margin-bottom:6px;text-align:center;">
-        <b>${title}</b>
-      </div>
-      ${renderTable(list, cols, sortKey)}
-    `;
-
-    const colsXp = [
-      { label: "XP",   fmt: p => p.xp },
-      { label: "Rank", fmt: p => p.rank?.name || "-" },
-    ];
-    const colsScore = [
-      { label: "Score", fmt: p => p.bestScore },
-      { label: "Provas", fmt: p => p.totalRuns },
-    ];
-    const colsVic = [
-      { label: "Vit.",  fmt: p => p.victories },
-      { label: "Total", fmt: p => p.totalRuns },
-    ];
-
-    const html = `
-      ${section("🏆 Por XP", data.xp, colsXp, "xp")}
-      ${section("🎯 Por Melhor Score", data.bestScore, colsScore, "bestScore")}
-      ${section("✓ Por Vitórias", data.victories, colsVic, "victories")}
-    `;
-
-    const popup = new window.PopupWindow({
-      title: "Ranking Global",
-      text: html,
-      size: "large",
-      onComplete: () => { if (onClose) onClose(); },
-    });
-    popup.init(document.body);
+    try {
+      await window.arcadeScreens.mostrarRanking({ onClose });
+    } catch (err) {
+      console.error("Erro ao abrir o ranking:", err);
+      if (window.toast) window.toast.error("Não foi possível abrir o ranking.");
+      if (onClose) onClose();
+    }
   }
 
   createElement() {
@@ -375,9 +277,10 @@ class TitleScreen {
     while (i < total) {
       const step = steps[i];
       const ctx = { badge: `Passo ${i + 1} de ${total}`, canGoBack: i > 0 };
-      const dir = step.kind === "interactive"
-        ? await this._showOnboardingInteractiveStep({ ...step, ...ctx })
-        : await this._showOnboardingPopup({ ...step, ...ctx });
+      let dir;
+      if (step.kind === "interactive") dir = await this._showOnboardingInteractiveStep({ ...step, ...ctx });
+      else if (step.kind === "scratchpad") dir = await this._showOnboardingScratchpadStep({ ...step, ...ctx });
+      else dir = await this._showOnboardingPopup({ ...step, ...ctx });
       i += dir === "back" ? -1 : 1;
     }
 
@@ -458,18 +361,20 @@ class TitleScreen {
     ];
   }
 
-  // Passos do modo arcade (ENEM/Gincana). Enxuto de propósito: tentativas,
-  // streak, altares e ranking são detalhados no popup de entrada do Auditório.
+  // Passos do modo arcade (ENEM/Gincana). As regras completas (recompensas
+  // de streak, lista de buffs) continuam no popup de entrada do Auditório;
+  // aqui entram os controles e as ferramentas de cada questão (rascunho,
+  // Tutor), com prévias de como elas aparecem.
   _onboardingStepsMedio() {
     return [
       {
         kind: "read",
         title: "Boas-vindas à Gincana Acadêmica!",
         text:
-          "Você está no <b>Modo ENEM</b>: um <b>arcade de questões</b> no estilo da prova. " +
-          "Seu objetivo é <b>concluir a gincana</b>, manter suas <b>tentativas</b> e " +
-          "<b>subir no ranking</b>." +
-          "<br><br>Vamos treinar os controles em 30 segundos — na prática, apertando as teclas.",
+          "Você está no <b>Modo ENEM</b>: um <b>arcade</b> com questões de " +
+          "<b>provas reais do ENEM</b>. Seu objetivo é <b>concluir a gincana</b> sem " +
+          "perder todas as <b>tentativas</b>, ganhar <b>XP</b> e <b>subir no ranking</b>." +
+          "<br><br>Vamos treinar em 1 minuto — na prática, apertando as teclas.",
       },
       {
         kind: "interactive",
@@ -485,11 +390,14 @@ class TitleScreen {
       },
       {
         kind: "interactive",
-        title: "Iniciar a gincana",
+        title: "Montar a sua prova",
         text:
           "Encoste no <b>professor</b> no palco e aperte <b>Enter</b> " +
           "(ou o botão <b>A</b> no D-pad) para começar." +
-          "<br><br>Você escolhe <b>quantas questões</b> enfrentar — de <b>5 a 15</b>.",
+          "<br><br>Antes da primeira questão, você escolhe:" +
+          "<br>&nbsp;• <b>quantas questões</b>: 5, 10 ou 15;" +
+          "<br>&nbsp;• <b>quais áreas do ENEM</b>: Matemática, Linguagens, Ciências da " +
+          "Natureza e Ciências Humanas — marque uma ou várias.",
         hint: "Pressione Enter para continuar · ← volta",
         isMatch: (e) => e.code === "Enter" || e.code === "NumpadEnter" || e.code === "Space",
       },
@@ -503,17 +411,172 @@ class TitleScreen {
         isMatch: (e) => e.code === "Escape",
       },
       {
-        kind: "read",
-        title: "Tentativas, streak e ranking",
+        kind: "scratchpad",
+        title: "Lousa de rascunho",
         text:
-          "Cada <b>erro</b> consome uma <b>tentativa ◆</b> (você começa com 3). " +
-          "Sequências de <b>acertos</b> rendem bônus, e <b>altares</b> no caminho dão buffs." +
-          "<br><br>Os detalhes completos aparecem assim que a gincana começa. " +
-          "Cada acerto vira <b>XP</b> que aumenta seu rank " +
-          "(Calouro → Estudante → Bolsista → Destaque → Campeão Nacional)." +
+          "Toda questão tem o botão <b>✏ Rascunho</b>, no canto de cima: ele abre uma " +
+          "<b>lousa</b> por cima da questão para você fazer as contas, com giz colorido, " +
+          "<b>borracha</b> e <b>desfazer</b> (Ctrl+Z). O fundo pode ser transparente " +
+          "(para ver o enunciado) ou de lousa." +
+          "<br>Os rabiscos ficam guardados até você responder e não valem nota." +
+          this._demoQuestao({ respondida: false }),
+        hint: "Abra a lousa, rabisque à vontade e feche com Esc ou ✕ · ← volta",
+      },
+      {
+        kind: "read",
+        title: "Errou? O Tutor explica",
+        text:
+          "Quando você erra, a sua alternativa fica em <b>vermelho</b> e a correta, em " +
+          "<b>verde</b>. Logo abaixo aparece o <b>🤖 Tutor</b>: uma explicação gerada por IA " +
+          "sobre <b>o seu erro</b> — por que aquela alternativa engana e como chegar à resposta." +
+          "<br><br>Ela leva alguns segundos para chegar. Quando terminar de ler, aperte " +
+          "<b>Enter</b> para seguir." +
+          this._demoQuestao({ respondida: true }),
+      },
+      {
+        kind: "read",
+        title: "Pontos, tentativas e altares",
+        text:
+          "&nbsp;• Cada <b>erro</b> gasta uma <b>tentativa ◆</b> (você começa com 3)." +
+          "<br>&nbsp;• <b>Acertos seguidos</b> multiplicam os pontos, e responder <b>rápido</b> rende bônus." +
+          "<br>&nbsp;• A cada <b>5 acertos seguidos</b> você ganha uma recompensa (tentativa ou revisão)." +
+          "<br>&nbsp;• Nos <b>altares</b> do caminho, escolha <b>1 de 3 buffs</b>: revisão, dica 50/50, " +
+          "concentração ou nota dupla." +
+          "<br><br>As regras completas aparecem quando você entra no Auditório.",
+      },
+      {
+        kind: "read",
+        title: "Boletim e ranking",
+        text:
+          "No fim de cada gincana você vê sua <b>nota questão a questão</b>, as medalhas " +
+          "conquistadas e o <b>XP</b> ganho. O XP sobe seu rank: " +
+          "Calouro → Estudante → Bolsista → Destaque → Campeão Nacional." +
+          "<br><br>No menu inicial:" +
+          "<br>&nbsp;• <b>Boletim</b> — seu rank, medalhas e histórico de provas;" +
+          "<br>&nbsp;• <b>Ranking Global</b> — os melhores jogadores (precisa de conta)." +
           "<br><br>Bons estudos!",
       },
     ];
+  }
+
+  // Prévia (só ilustração) da tela de questão do Modo ENEM, em escala nativa.
+  // respondida=false: etiqueta + botão de rascunho; true: erro + Tutor.
+  _demoQuestao({ respondida }) {
+    const alternativas = [
+      { texto: "A) 24 m²", estado: respondida ? "is-wrong" : "" },
+      { texto: "B) 32 m²", estado: respondida ? "is-right" : "" },
+      { texto: "C) 40 m²", estado: respondida ? "is-dim" : "" },
+      { texto: "D) 48 m²", estado: respondida ? "is-dim" : "" },
+    ];
+    const enunciado = respondida
+      ? "❌ Quase lá! Vamos entender juntos: a área de um retângulo é base × altura."
+      : "Um terreno retangular mede 8 m de frente por 4 m de fundo. Qual é a área do terreno?";
+    const tutor = respondida
+      ? `<div class="OnbDemo_ai">
+           <div class="OnbDemo_aiTitle">🤖 Tutor</div>
+           <div class="OnbDemo_aiText">Você somou os lados (8 + 4 + 8 + 4 = 24): isso é o perímetro, o contorno do terreno. A área mede o espaço dentro dele: 8 × 4 = 32 m².</div>
+         </div>`
+      : "";
+    return `
+      <div class="OnbDemo" aria-hidden="true">
+        <div class="OnbDemo_label">Prévia</div>
+        <div class="OnbDemo_head">
+          <span class="OnbDemo_tag">Matemática · ENEM</span>
+          ${respondida ? "" : `<span class="OnbDemo_scratch">✏ Rascunho</span>`}
+        </div>
+        <div class="OnbDemo_text">${enunciado}</div>
+        ${tutor}
+        <div class="OnbDemo_opts">
+          ${alternativas.map((a) => `<span class="OnbDemo_opt ${a.estado}">${a.texto}</span>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  // Passo prático da lousa: o jogador abre a lousa DE VERDADE (a mesma das
+  // questões) e o passo conclui quando ela é fechada. Enter/Espaço abrem a
+  // lousa; ← volta; "Pular" continua disponível. Com a lousa aberta, as
+  // teclas são dela (Esc fecha, Ctrl+Z desfaz). Retorna Promise<"next"|"back">.
+  _showOnboardingScratchpadStep({ badge, title, text, hint, canGoBack }) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let concluido = false;
+      let lousa = null;
+
+      const finish = (dir) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener("keydown", listener, true);
+        if (lousa) { lousa.destroy(); lousa = null; }
+        resolve(dir);
+      };
+
+      const stepHint = `
+        <div class="OnboardingHint" data-onboarding-hint>
+          <span class="OnboardingHint_pulse"></span>
+          <span class="OnboardingHint_text">${hint}</span>
+        </div>
+      `;
+      const tryButton = `
+        <div class="OnbDemo_tryWrap">
+          <button type="button" class="OnbDemo_try" data-onb-try>✏ Experimentar a lousa</button>
+        </div>
+      `;
+      const buttons = [{ label: "Pular", value: "next" }];
+      if (canGoBack) buttons.push({ label: "◀ Voltar", value: "back" });
+
+      const popup = new window.PopupWindow({
+        badge,
+        title,
+        text: text + tryButton + stepHint,
+        size: "large",
+        buttons,
+        onComplete: (value) => finish(value === "back" ? "back" : "next"),
+      });
+      popup.init(document.body);
+
+      const abrirLousa = () => {
+        if (settled || concluido) return;
+        if (!lousa) {
+          lousa = new window.Scratchpad({
+            onClose: () => {
+              if (settled || concluido) return;
+              concluido = true;
+              const hintEl = document.querySelector("[data-onboarding-hint]");
+              if (hintEl) hintEl.classList.add("OnboardingHint--done");
+              if (window.audioManager) window.audioManager.playSfx("correct");
+              setTimeout(() => popup.close("next"), 450);
+            },
+          });
+        }
+        lousa.open();
+      };
+
+      const tryBtn = popup.element.querySelector("[data-onb-try]");
+      tryBtn.addEventListener("click", abrirLousa);
+      // O PopupWindow foca o 1º botão dele ("Pular"); aqui o foco vai para a
+      // ação principal do passo. preventScroll: sem isso a caixa rolaria e
+      // esconderia o "Passo X de Y" no topo.
+      setTimeout(() => { if (!settled) tryBtn.focus({ preventScroll: true }); }, 30);
+
+      const listener = (e) => {
+        if (lousa && lousa.isOpen) return; // a lousa cuida das próprias teclas
+        if (e.code === "ArrowLeft") {
+          if (!canGoBack) return;
+          e.preventDefault();
+          e.stopPropagation();
+          popup.close("back");
+          return;
+        }
+        if (e.code === "Enter" || e.code === "NumpadEnter" || e.code === "Space") {
+          // Com foco em "Pular"/"Voltar", Enter aciona o botão focado.
+          if (document.activeElement && document.activeElement.classList.contains("PopupWindow_button")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          abrirLousa();
+        }
+      };
+      document.addEventListener("keydown", listener, true);
+    });
   }
 
   // Helper: passo só-leitura. Resolve "next" (Continuar / Enter / Espaço) ou
