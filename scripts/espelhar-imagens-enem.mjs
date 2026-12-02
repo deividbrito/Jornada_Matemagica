@@ -8,12 +8,17 @@
  * O banco continua guardando as URLs do enem.dev; o QuizGame troca pela cópia
  * local na hora de exibir (e volta pro enem.dev se a cópia não existir).
  *
- * Uso (procura URLs do enem.dev nos arquivos/pastas indicados):
+ * Uso:
+ *   node scripts/espelhar-imagens-enem.mjs --api
+ *       todas as imagens de todas as questões da API do enem.dev (enunciado e
+ *       alternativas, todos os anos e idiomas) — cobre qualquer importação
+ *       feita com scripts/import-enem.js da API. Leva ~1-2 min (1 req/s).
  *   node scripts/espelhar-imagens-enem.mjs ../../../IC/IC/jornada-matemagica-api/migrations
  *   node scripts/espelhar-imagens-enem.mjs lista-de-urls.txt
+ *       URLs do enem.dev encontradas nos arquivos/pastas indicados.
  *
  * Só baixa o que ainda não existe em public/enem — pode rodar de novo sempre
- * que entrarem questões novas.
+ * que entrarem questões novas (ex.: um ano novo do ENEM na API).
  */
 import { readFile, readdir, stat, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
@@ -21,9 +26,80 @@ import { fileURLToPath } from "node:url";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DESTINO = join(RAIZ, "public", "enem");
-const URL_RE = /https:\/\/enem\.dev\/\d{4}\/questions\/[^\s"'()\\]+?\.(?:png|jpe?g|gif|webp|svg)/gi;
+// Qualquer arquivo de questão, sem filtrar extensão: o enem.dev tem .bmp e até
+// GIFs com extensão .latex. O que vale é o conteúdo (ver pareceImagem).
+// A pasta da questão é o nº ("152") ou nº-idioma ("95-espanhol").
+const URL_RE = /https:\/\/enem\.dev\/\d{4}\/questions\/[^/\s"'()\\,\]]+\/[^\s"'()\\,\]]+/gi;
+// Mesma regra, para uma URL isolada (sem /g, que guarda estado entre testes).
+const URL_IMAGEM = new RegExp(`^${URL_RE.source}$`, "i");
+
+// Confere a assinatura do arquivo (o Content-Type do enem.dev nem sempre é
+// confiável): PNG, JPEG, GIF, BMP, WEBP ou SVG.
+function pareceImagem(buf) {
+  const inicio = buf.subarray(0, 16);
+  const hex = inicio.toString("hex");
+  const txt = buf.subarray(0, 512).toString("utf8").trimStart().toLowerCase();
+  return (
+    hex.startsWith("89504e47") ||                       // PNG
+    hex.startsWith("ffd8ff") ||                         // JPEG
+    inicio.toString("latin1").startsWith("GIF8") ||     // GIF
+    inicio.toString("latin1").startsWith("BM") ||       // BMP
+    (inicio.toString("latin1", 0, 4) === "RIFF" && inicio.toString("latin1", 8, 12) === "WEBP") ||
+    txt.startsWith("<svg") || (txt.startsWith("<?xml") && txt.includes("<svg"))
+  );
+}
 const EXT_TEXTO = /\.(sql|json|js|mjs|txt|csv|md)$/i;
 const CONCORRENCIA = 6;
+const API = "https://api.enem.dev/v1";
+const API_INTERVALO_MS = 1100; // limite da API: 1 req/s
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Percorre todas as questões da API e junta as imagens que o import-enem.js
+// grava no banco: `files` do enunciado e `file` de cada alternativa.
+async function urlsDaApi() {
+  let ultima = 0;
+  async function get(caminho) {
+    for (let tentativa = 1; tentativa <= 6; tentativa++) {
+      const espera = ultima + API_INTERVALO_MS - Date.now();
+      if (espera > 0) await dormir(espera);
+      ultima = Date.now();
+      const res = await fetch(API + caminho);
+      if (res.status === 429) { await dormir(10_000); continue; }
+      if (!res.ok) throw Object.assign(new Error(`GET ${caminho} -> ${res.status}`), { status: res.status });
+      return res.json();
+    }
+    throw new Error(`GET ${caminho}: 429 persistente`);
+  }
+
+  const urls = new Set();
+  let questoes = 0;
+  for (const { year } of await get("/exams")) {
+    let offset = 0, limit = 50, mais = true;
+    while (mais) {
+      let pagina;
+      try {
+        pagina = await get(`/exams/${year}/questions?limit=${limit}&offset=${offset}`);
+      } catch (err) {
+        if ((err.status === 400 || err.status === 422) && limit > 10) { limit = 10; continue; }
+        throw err;
+      }
+      for (const q of pagina.questions) {
+        questoes++;
+        const candidatas = [
+          ...(Array.isArray(q.files) ? q.files : []),
+          ...(Array.isArray(q.alternatives) ? q.alternatives.map((a) => a && a.file) : []),
+        ];
+        for (const u of candidatas) if (typeof u === "string" && URL_IMAGEM.test(u)) urls.add(u);
+      }
+      mais = pagina.metadata.hasMore;
+      offset += limit;
+    }
+    console.log(`  ${year}: ok`);
+  }
+  console.log(`${questoes} questões lidas na API.`);
+  return urls;
+}
 
 async function coletarArquivos(caminho) {
   const s = await stat(caminho);
@@ -57,22 +133,25 @@ async function baixar(url) {
   const res = await fetch(url);
   if (res.status === 404) return "nao-existe-na-origem";
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const tipo = res.headers.get("content-type") || "";
-  if (!tipo.startsWith("image/")) throw new Error(`não é imagem (${tipo})`);
   const dados = Buffer.from(await res.arrayBuffer());
+  if (!pareceImagem(dados)) {
+    throw new Error(`não é imagem (${res.headers.get("content-type") || "sem tipo"})`);
+  }
   await mkdir(dirname(alvo), { recursive: true });
   await writeFile(alvo, dados);
   return "baixada";
 }
 
 async function main() {
-  const entradas = process.argv.slice(2);
-  if (entradas.length === 0) {
-    console.error("Uso: node scripts/espelhar-imagens-enem.mjs <arquivo-ou-pasta> [...]");
+  const args = process.argv.slice(2);
+  const usarApi = args.includes("--api");
+  const entradas = args.filter((a) => a !== "--api");
+  if (!usarApi && entradas.length === 0) {
+    console.error("Uso: node scripts/espelhar-imagens-enem.mjs --api | <arquivo-ou-pasta> [...]");
     process.exit(2);
   }
 
-  const urls = new Set();
+  const urls = usarApi ? await urlsDaApi() : new Set();
   for (const entrada of entradas) {
     for (const arq of await coletarArquivos(resolve(entrada))) {
       for (const m of (await readFile(arq, "utf8")).matchAll(URL_RE)) urls.add(m[0]);
